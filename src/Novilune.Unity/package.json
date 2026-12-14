@@ -1,0 +1,10 @@
+{
+  "name": "com.novilune.unity",
+  "version": "1.0.0-alpha",
+  "displayName": "Novilune for Unity",
+  "description": "Zero-Allocation, IL2CPP-compatible Lua 5.3/5.5 register VM and Unity host boundary.",
+  "unity": "6000.0",
+  "author": {
+    "name": "MoonNobels"
+  }
+}

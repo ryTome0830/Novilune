@@ -1,0 +1,130 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Novilune.Compiler</name>
+    </assembly>
+    <members>
+        <member name="T:Novilune.Compiler.ParenExpr">
+            <summary>
+            Preserves explicit parentheses <c>(expr)</c> so the compiler truncates multi-return calls to 1 value.
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.BytecodeDisassembler">
+            <summary>
+            Formats a <see cref="T:Novilune.LuaPrototype"/> into human-readable bytecode listing for debugging and tests.
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.BytecodePeepholeOptimizer">
+            <summary>
+            最適化 Level 2 向けのバイトコード Peephole 最適化器（新規 OpCode 一切追加なし）。
+            - ジャンプチェイン短絡（Jump / JumpIfFalse / JumpIfTrue -> Jump の直接飛び先化）
+            - CFG 到達性解析による到達不能命令除去（if/else 両辺 return 後の死んだ Jump や重複末尾 Return 等）
+            - NoOperation（未使用 goto Close スロット）・自己 Move（Move Ra, Ra）・空ジャンプ（Jump +0）除去
+            - ExtraArg ペアの原子的保持と全ジャンプオフセット・LineInfo の厳密再計算
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaCompileException">
+            <summary>
+            Exception thrown on Lua lexical, syntax, or compilation errors with source location.
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaCompiler">
+            <summary>
+            AST を <see cref="T:Novilune.NoviluneVM"/> 向けバイトコード（<see cref="T:Novilune.LuaPrototype"/>）へ変換するコンパイラ。
+            - LuaCompiler.cs             : エントリポイント、関数コンパイル状態（FuncContext・Upvalue・global スコープ）
+            - LuaCompiler.Statements.cs  : 文のコンパイル（local・global・代入・分岐・ループ・return）
+            - LuaCompiler.Expressions.cs : 式のコンパイル（リテラル・演算子・連結・テーブル構築）
+            - LuaCompiler.Calls.cs       : 関数呼出・メソッド呼出・末尾呼出・フィールド／グローバル操作ヘルパ
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaGlobalMode">
+            <summary>
+            Lua 5.5 グローバル変数アクセスの既定チェックモード。
+            </summary>
+        </member>
+        <member name="F:Novilune.Compiler.LuaGlobalMode.AllowAll">
+            <summary>標準 Lua 互換（未宣言グローバルの読み書きを許可）。</summary>
+        </member>
+        <member name="F:Novilune.Compiler.LuaGlobalMode.Strict">
+            <summary>Lua 5.5 厳格モード（global 宣言または事前登録済みシンボル以外をコンパイルエラー化）。</summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaCompileOptions">
+            <summary>
+            コンパイル時オプション（将来的に最適化レベルやスクランブル設定もここへ集約する）。
+            </summary>
+        </member>
+        <member name="P:Novilune.Compiler.LuaCompileOptions.ForbiddenGlobals">
+            <summary>コンパイル時にアクセスを禁止する追加のグローバル名。</summary>
+        </member>
+        <member name="P:Novilune.Compiler.LuaCompileOptions.IsUseIOLibrary">
+            <summary>標準ライブラリの io をコンパイル時に許可するか（既定 false）。</summary>
+        </member>
+        <member name="P:Novilune.Compiler.LuaCompileOptions.IsUseOSLibrary">
+            <summary>標準ライブラリの os をコンパイル時に許可するか（既定 false）。</summary>
+        </member>
+        <member name="P:Novilune.Compiler.LuaCompileOptions.IsUseDebugLibrary">
+            <summary>標準ライブラリの debug をコンパイル時に許可するか（既定 false）。</summary>
+        </member>
+        <member name="P:Novilune.Compiler.LuaCompileOptions.ReadOnlyForControlVariable">
+            <summary>数値 for の制御変数を読み取り専用にするか（既定 true = Lua 5.5 準拠、false = Lua 5.3 互換）。</summary>
+        </member>
+        <member name="P:Novilune.Compiler.LuaCompileOptions.OptimizationLevel">
+            <summary>
+            コンパイラ最適化レベル（既定 3）。
+            0: 最適化なし（デバッグ・比較用）
+            1: 定数畳み込み・&lt;const&gt;／非破壊ローカル変数トレース・即値命令化・DCE
+            2: 新規命令なしのコード生成最適化（直接 return/代入・not 分岐反転・Peephole 最適化）
+            3: 小さな非再帰ローカル関数のインライン展開・末尾自己再帰のループ化
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaLexer">
+            <summary>
+            UTF-8 バイト列を直接走査する Pull 型の Lua 5.5 字句解析器（Lexer）。
+            - LuaLexer.cs          : コア状態・トークン切り出し・コメント読み飛ばし
+            - LuaLexer.Literals.cs : 数値・文字列リテラルの読み取りと値変換
+            - LuaLexer.Keywords.cs : 予約語の分類
+            </summary>
+        </member>
+        <member name="M:Novilune.Compiler.LuaLexer.NextToken">
+            <summary>
+            次のトークンを 1 つ切り出して返す。末尾なら EndOfFile。
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaOptimizer">
+            <summary>
+            コンパイラ最適化パス（Level 1: 定数畳み込み・&lt;const&gt; および実質不変ローカル変数の定数伝播・DCE）。
+            - 再代入されないローカル変数を字句スコープ単位で厳密トレース（クロージャ内代入・シャドーイングを考慮）
+            - ゼロ除算・NaN・文字列算術メタメソッド・多値切り詰め等の Lua セマンティクスを 100% 保持
+            - 定数分岐・到達不能文・畳み込み後の未使用純粋定数ローカルを安全に除去（DCE）
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaParser">
+            <summary>
+            再帰下降（文）＋ Pratt Parsing（式）による Lua 5.5 構文解析器（Parser）。
+            - LuaParser.cs             : ブロック・各種文のパース、トークン操作
+            - LuaParser.Expressions.cs : 式の優先順位パース、PrefixExpr、テーブル／関数本体
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.LuaTextCompilerAdapter">
+            <summary>
+            <see cref="T:Novilune.Compiler.LuaCompiler"/> を <see cref="P:Novilune.NoviluneVM.TextCompiler"/> へ接続するアダプタ。
+            コーディングゲームや REPL で Lua の <c>load()</c> による動的コンパイルを有効化する際に使用する。
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.NoviluneCompilerExtensions">
+            <summary>
+            <see cref="T:Novilune.NoviluneVM"/> へコンパイラ機能をオプトイン接続するための拡張メソッド。
+            </summary>
+        </member>
+        <member name="M:Novilune.Compiler.NoviluneCompilerExtensions.EnableTextLoad(Novilune.NoviluneVM,Novilune.Compiler.LuaCompileOptions)">
+            <summary>
+            VM の <c>load()</c> によるテキスト Lua ソースの動的コンパイルを有効化する。
+            </summary>
+        </member>
+        <member name="T:Novilune.Compiler.Token">
+            <summary>
+            Lightweight value-type token pointing directly to a slice of the UTF-8 source buffer.
+            </summary>
+        </member>
+    </members>
+</doc>

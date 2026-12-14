@@ -1,0 +1,1000 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Novilune</name>
+    </assembly>
+    <members>
+        <member name="T:Novilune.BytecodeVerifier">
+            <summary>
+            ロード時バイトコード静的検証器（<see cref="T:Novilune.BytecodeVerifier"/>）。
+            改ざん・細工された <c>.nlc</c> バイナリによるレジスタ範囲外アクセス・不正ジャンプ・
+            未定義オペコード・定数／Upvalue 範囲外参照を実行前に O(N) で完全遮断する（IL2CPP 安全性保証）。
+            </summary>
+        </member>
+        <member name="M:Novilune.BytecodeVerifier.Verify(Novilune.LuaPrototype)">
+            <summary>
+            <see cref="T:Novilune.LuaPrototype"/> および全子プロトタイプの命令列を検証する。
+            不正を検出した場合は <see cref="T:System.IO.InvalidDataException"/> を送出する。
+            </summary>
+        </member>
+        <member name="M:Novilune.BytecodeVerifier.TryVerify(Novilune.LuaPrototype,System.String@)">
+            <summary>
+            検証成否を bool とエラーメッセージで返す例外なし版。
+            </summary>
+        </member>
+        <member name="T:Novilune.ContinuationKind">
+            <summary>
+            フラットフレーム VM における継続処理種別（pcall / xpcall / メタメソッド越しの Yield 対応）。
+            </summary>
+        </member>
+        <member name="T:Novilune.CallFrame">
+            <summary>
+            関数呼び出しごとの実行状態を保持する値型フレーム.
+            <see cref="T:Novilune.NoviluneVM"/> のフレーム配列に格納し、容量内では
+            呼び出しごとの個別なヒープ割り当てを避ける.
+            実行中のフレームを更新するときは <c>ref</c> で参照し、構造体のコピーを避ける.
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaModuleLoadResult">
+            <summary>
+            <see cref="M:Novilune.ILuaModuleLoader.LoadModule(System.String)"/> の解決結果。
+            Unity の Addressables / Resources（.nlc バイナリ）や C# ネイティブモジュールを統一的に返せる。
+            </summary>
+        </member>
+        <member name="T:Novilune.ILuaModuleLoader">
+            <summary>
+            <c>require(modname)</c> のバックエンドとなるホスト側モジュールローダ。
+            OS ファイルシステムへ直接触れずに、Unity アセットやゲーム内仮想スクリプトを安全に解決できる。
+            </summary>
+        </member>
+        <member name="T:Novilune.MemoryModuleLoader">
+            <summary>
+            メモリ辞書ベースの標準 <see cref="T:Novilune.ILuaModuleLoader"/> 実装。
+            事前コンパイル済み <see cref="T:Novilune.LuaPrototype"/>、.nlc バイト配列、ネイティブローダ、または直接の Lua 値を登録可能。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaTextCompileResult">
+            <summary>
+            <see cref="M:Novilune.ILuaTextCompiler.Compile(System.String,System.String)"/> の結果（成功プロトタイプ、または構文／コンパイルエラー文字列）。
+            </summary>
+        </member>
+        <member name="T:Novilune.ILuaTextCompiler">
+            <summary>
+            Lua 組み込み <c>load()</c> へテキストコンパイラを差し込むための依存逆転ポート。
+            コア VM（Novilune.dll）を Novilune.Compiler.dll から完全に分離したまま動的コンパイルをオプトイン有効化できる。
+            </summary>
+        </member>
+        <member name="T:Novilune.Instruction">
+            <summary>
+            固定長 32-bit 命令（LuaJIT 風の ABC / AD 2 形式）。
+            ビット番号は 0-31 の順（0 が最下位ビット）。
+            </summary>
+        </member>
+        <member name="P:Novilune.Instruction.Op">
+            <summary> オペコード (0-7 bit) </summary>
+        </member>
+        <member name="P:Novilune.Instruction.A">
+            <summary> ABC / AD 共通 (8-15 bit) </summary>
+        </member>
+        <member name="P:Novilune.Instruction.B">
+            <summary> ABC レイアウト (24-31 bit) </summary>
+        </member>
+        <member name="P:Novilune.Instruction.C">
+            <summary> ABC レイアウト (16-23 bit) </summary>
+        </member>
+        <member name="P:Novilune.Instruction.D">
+            <summary> AD レイアウト 符号なし (16-31 bit: 0..65535) </summary>
+        </member>
+        <member name="P:Novilune.Instruction.SignedD">
+            <summary> AD レイアウト 符号あり (16-31 bit: -32768..32767) </summary>
+        </member>
+        <member name="P:Novilune.Instruction.Ax">
+            <summary> Ax レイアウト 符号なし 24-bit (8-31 bit: 0..16777215) </summary>
+        </member>
+        <member name="M:Novilune.Instruction.ABC(Novilune.OpCode,System.Byte,System.Byte,System.Byte)">
+            <summary>
+            ABC 形式ファクトリ
+            </summary>
+        </member>
+        <member name="M:Novilune.Instruction.AD(Novilune.OpCode,System.Byte,System.UInt16)">
+            <summary>
+            AD 形式ファクトリ（符号なし 16-bit）
+            </summary>
+        </member>
+        <member name="M:Novilune.Instruction.SignedAD(Novilune.OpCode,System.Byte,System.Int16)">
+            <summary>
+            AD 形式ファクトリ（符号あり 16-bit）
+            </summary>
+        </member>
+        <member name="M:Novilune.Instruction.CreateAx(Novilune.OpCode,System.Int32)">
+            <summary>
+            Ax 形式ファクトリ（符号なし 24-bit: ExtraArg 等）
+            </summary>
+        </member>
+        <member name="T:Novilune.SyscallId">
+            <summary>
+            <see cref="F:Novilune.OpCode.SystemCall"/> で使う標準 Syscall 番号の規約。
+            0x00 - 0x7F: Novilune 標準予約 / 0x80 - 0xFF: ゲームエンジン・アプリ独自拡張枠。
+            </summary>
+        </member>
+        <member name="T:Novilune.ISyscallHandler">
+            <summary>
+            <see cref="F:Novilune.OpCode.SystemCall"/> 命令をゲームエンジン（Unity / Godot / CLI 等）へ橋渡しするポート。
+            Return / Yield / Error のいずれも返却できる。
+            </summary>
+        </member>
+        <member name="T:Novilune.UpvalueDesc">
+            <summary>
+            親フレームのローカル変数または親クロージャの Upvalue を捕捉するための静的記述子。
+            </summary>
+        </member>
+        <member name="F:Novilune.UpvalueDesc.InStack">
+            <summary>true: 親フレームのレジスタを直接参照 / false: 親クロージャの Upvalue を引き継ぐ</summary>
+        </member>
+        <member name="F:Novilune.UpvalueDesc.Index">
+            <summary>親レジスタ番号、または親 Upvalue インデックス</summary>
+        </member>
+        <member name="T:Novilune.LuaUpvalue">
+            <summary>
+            クロージャが捕捉する外部ローカル変数の実体（Open / Closed の 2 状態を持つ）。
+            レジスタ配列リサイズに安全なよう、配列参照ではなく絶対インデックスのみを保持する。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaClosure">
+            <summary>
+            実行時の Lua 関数オブジェクト（不変の設計図 <see cref="T:Novilune.LuaPrototype"/> ＋ 捕捉済み Upvalue 配列）。
+            </summary>
+        </member>
+        <member name="T:Novilune.NativeCallResult">
+            <summary>
+            C# ホスト関数および SystemCall の実行結果（通常返却 / Yield 中断 / エラー）。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaCallContext">
+            <summary>
+            C# ホスト関数から戻り値・Yield ペイロードをゼロアロケーションで書き込むコンテキスト。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaNativeFunction">
+            <summary>
+            リフレクション不要・Zero-Allocation で Lua から呼び出せる C# ホスト関数デリゲート。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaNumberParser">
+            <summary>
+            Lua 5.3/5.5 準拠の数値文字列・リテラルパーサ。
+            10 進整数／浮動小数点に加え、16 進整数（64bit ラップアラウンド）と 16 進浮動小数点（<c>0x1.8p-2</c> 等）を処理する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaNumberParser.TryParseLuaNumber(System.String,Novilune.LuaValue@)">
+            <summary>
+            Lua 文字列を数値（整数優先、小数点／指数／64bit 超過時は浮動小数点）へ変換する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaNumberParser.TryParseHexFloat(System.String,System.Double@)">
+            <summary>
+            16 進浮動小数点文字列（先頭符号＋0x 付き）を IEEE-754 double へ変換する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaNumberParser.TryParseHexInteger(System.String,System.Int64@)">
+            <summary>
+            16 進整数文字列（0x 付き、任意長）を Lua 5.3 準拠の 64-bit ラップアラウンド整数へ変換する。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaPrototype">
+            <summary>
+            イミュータブルなコンパイル済み関数プロトタイプ
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaPrototype.GetLine(System.Int32)">
+            <summary>
+            指定命令インデックスに対応する 1-based 行番号を返す（デバッグ情報除去時は -1）。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaTable">
+            <summary>
+            Lua 5.5 のテーブル型（1-based 配列パート ＋ オープンアドレス型フラットハッシュパートのハイブリッド構造）。
+            - Dictionary&lt;LuaValue, LuaValue&gt; および EqualityComparer 仮想ディスパッチを排除し、
+              2 の累乗サイズ配列 + キャッシュ済みハッシュコード + ReferenceEquals 優先一致で IL2CPP / AOT を高速化。
+            - __index / __newindex のメタ値キャッシュにより、多段 OOP 継承チェーンと既存フィールド上書きを単一プローブで解決する。
+            </summary>
+        </member>
+        <member name="P:Novilune.LuaTable.Metatable">
+            <summary>
+            メタテーブル（通常の LuaTable の入れ子として保持）。
+            __mode に 'k' / 'v' が含まれる場合は弱参照テーブルモードを有効化する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.TryGetStringFieldInto(System.String,System.Int32,Novilune.LuaValue@)">
+            <summary>
+            定数文字列キー専用の超高速取得（ハッシュ計算済み・多段 __index 継承チェーンをインライン解決）。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.TrySetStringField(System.String,System.Int32,Novilune.LuaValue@)">
+            <summary>
+            定数文字列キー専用の単一プローブ書き込み（SetField / SetTableUpvalue 向け）。
+            既存非 nil エントリはその場で即上書き（__newindex 不要）、未登録でも __newindex 無しならそのまま挿入。
+            __newindex メタメソッドを起動すべき場合のみ false を返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.TryRawGetInto(Novilune.LuaValue@,Novilune.LuaValue@)">
+            <summary>
+            VM 命令向け高速取得。
+            通常テーブルは 0 オーバーヘッド、多段 __index テーブル継承はキャッシュ経由で即解決し、
+            弱参照テーブルでは呼び出し元（RunLoopCore）スタックに LuaValue 一時変数を残さないよう NoInlining 経由で書き込む。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.TrySetWithMetaCheck(Novilune.LuaValue@,Novilune.LuaValue@,System.Boolean@)">
+            <summary>
+            SetTable 向けの単一プローブ書き込み（__newindex メタメソッドが必要なら false、キー不正時は invalidKey = true）。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.RawGet(Novilune.LuaValue)">
+            <summary>
+            rawget(t, key)
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.RawGetInt(System.Int64)">
+            <summary>
+            1-based 整数キー向けの高速パス（配列パートを直接参照）。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.TryRawSet(Novilune.LuaValue,Novilune.LuaValue)">
+            <summary>
+            rawset(t, key, value)。キーが nil または NaN の場合は false を返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.RawSetInt(System.Int64,Novilune.LuaValue)">
+            <summary>
+            1-based 整数キー向けの高速書き込みパス。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.RawLength">
+            <summary>
+            Lua 5.5 準拠の長さ演算子 #t（rawlen）。
+            t[n] ~= nil かつ t[n + 1] == nil となる境界 n を二分探索で返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.CopyRangeTo(System.Int64,System.Int32,System.Span{Novilune.LuaValue})">
+            <summary>
+            table.unpack(t, i, j) 向けの Zero-Allocation 範囲コピーヘルパ。
+            1-based の startIndex から count 個を destination へ直接書き込む。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaTable.TryGetNext(Novilune.LuaValue,Novilune.LuaValue@,Novilune.LuaValue@)">
+            <summary>
+            next(t, prevKey) / pairs(t) 用の次要素取得（ゼロアロケーション・フラット配列直接走査）。
+            配列パート [1..Length] を順に走査した後、ハッシュパートを列挙する。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaThread">
+            <summary>
+            Lua コルーチン実行スレッド（<c>thread</c> 型）。
+            独立したレジスタスタック・コールフレームを持ちつつ、Globals / メタテーブル / ホスト境界 / 命令予算を親 VM と共有する。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaUtf8Bytes">
+            <summary>
+            Lua の任意バイト列（0x00..0xFF）と C# <see cref="T:System.String"/> を無損失で相互変換する PEP-383 (UTF-8B) ユーティリティ。
+            - 正当な UTF-8 テキスト（ASCII / 日本語 / 絵文字等）は 100% 通常の C# <see cref="T:System.String"/> にマップされる。
+            - 不正な UTF-8 バイト（0x80..0xFF）やバイナリデータ（string.pack 等）は単独下位サロゲート (0xDC80..0xDCFF) として無損失保持される。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.TryDecodeUtf8(System.ReadOnlySpan{System.Byte},System.Int32,System.UInt32@,System.Int32@)">
+            <summary>
+            厳格な RFC 3629 UTF-8 シーケンスを 1 文字分デコードする（過長表現・サロゲート・0x10FFFF 超過は拒否）。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.FromBytes(System.ReadOnlySpan{System.Byte})">
+            <summary>
+            任意のバイト列を無損失で C# <see cref="T:System.String"/> へ変換する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.GetByteCount(System.String)">
+            <summary>
+            C# <see cref="T:System.String"/> の Lua バイト長をゼロアロケーションで算出する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.GetBytes(System.String)">
+            <summary>
+            C# <see cref="T:System.String"/> を元の Lua 生バイト列へ無損失変換する。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.Concat(System.String,System.String)">
+            <summary>
+            2 つの Lua 文字列を連結する（境界に単独サロゲート退避バイトが隣接する場合のみバイト正規化）。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.ContainsRawSurrogateEscape(System.String)">
+            <summary>
+            文字列内に単独サロゲート退避バイトが含まれるかを高速チェックする。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.CompareOrdinalBytes(System.String,System.String)">
+            <summary>
+            Lua のバイト辞書順で 2 つの文字列を比較する（サロゲートを含まない通常文字列はゼロアロケーションの Ordinal 比較）。
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaUtf8Bytes.AppendUtf8CodePoint(System.Collections.Generic.List{System.Byte},System.UInt32)">
+            <summary>
+            Unicode コードポイント 1 個を UTF-8 バイト列としてリストへ追記する。
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaType">
+            <summary>
+            Lua 5.3の型定義
+            C#のSystem.DoubleとLuaのfloatは同一
+            Luaのかつての数値型numberは5.3からinteger, floatに分離したが紛らわしいため
+            このNoviluneではLuaのfloatは<c>number</c>と表記する
+            </summary>
+        </member>
+        <member name="T:Novilune.LuaValue">
+            <summary>
+            16-byte
+            値型はセンチネルタグを使って方を保持.
+            参照型は <see cref="F:Novilune.LuaValue._reference"/> に格納する.
+            OPTIM: イミュータブルオブジェクトのGCライトバリア  -> il2cpp_gc_wbarrier_set_field抑制
+            </summary>
+        </member>
+        <member name="P:Novilune.LuaValue.IsTruthy">
+            <summary>
+            Luaにおいて論理演算、条件分岐における真偽値判定。
+            真値: <c>0</c> and <c>""</c>
+            偽値: <c>nil</c> and <c>false</c>
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaValue.TryGetDouble(System.Double@)">
+            <summary>
+            integer, numberどちらもdoubleで取得
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaValue.IntegerEqualsDouble(System.Int64,System.Double)">
+            <summary>
+            Lua 5.5における、64ビット符号付き整数とIEEE 754倍精度浮動小数点数との厳密な比較。
+            2^53付近および `long.MaxValue` 付近で生じ得る精度の損失を回避
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaValue.IntegerLessThanDouble(System.Int64,System.Double)">
+            <summary>
+            integer &lt; numberの比較
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaValue.DoubleLessThanInteger(System.Double,System.Int64)">
+            <summary>
+            number &lt; integerの比較
+            </summary>
+        </member>
+        <member name="M:Novilune.LuaValue.GetHashCode">
+            <summary>
+            LuaValueのハッシュコードは、Luaのテーブルキーとしての等価性に基づいて計算される。
+            </summary>
+        </member>
+        <member name="T:Novilune.OpCodeScrambler">
+            <summary>
+            8-bit OpCode の 1 対 1 シャッフル（スクランブル）変換表。
+            ビルドごとのシード値から全単射（256 要素）を決定論的に生成し、.nlc バイナリの難読化・改ざん防止に使う。
+            </summary>
+        </member>
+        <member name="M:Novilune.OpCodeScrambler.FromSeed(System.UInt64)">
+            <summary>
+            64-bit シードから決定論的な 256 要素 Fisher-Yates シャッフル表を生成する。
+            </summary>
+        </member>
+        <member name="T:Novilune.NoviluneBinary">
+            <summary>
+            Novilune バイトコードバイナリ（<c>.nlc</c>）のシリアライザ／デシリアライザ。
+            すべてのマルチバイト値は Little-Endian 固定（x64 / ARM64 / WebGL 互換）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.Save(Novilune.LuaPrototype,Novilune.OpCodeScrambler,System.Boolean,System.Boolean)">
+            <summary>
+            <see cref="T:Novilune.LuaPrototype"/> を .nlc バイト配列へシリアライズする。
+            </summary>
+            <param name="prototype">書き出すルートプロトタイプ。</param>
+            <param name="scrambler">OpCode シャッフル変換表（null ならシャッフルなし）。</param>
+            <param name="embedSeed">true ならヘッダにシードを埋め込み、false なら外部鍵方式（フィンガープリントのみ）にする。</param>
+            <param name="stripDebugInfo">true ならソース名などのデバッグ情報を除去する。</param>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.Save(System.IO.Stream,Novilune.LuaPrototype,Novilune.OpCodeScrambler,System.Boolean,System.Boolean)">
+            <summary>
+            <see cref="T:Novilune.LuaPrototype"/> をストリームへ .nlc 形式で書き出す。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.ToBinaryLuaString(System.Byte[])">
+            <summary>
+            .nlc バイト配列を 1 byte = 1 char (Latin-1) の無損失な Lua 文字列へ変換する（load(..., "b") 用ヘルパ）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.HasBinaryHeader(System.String)">
+            <summary>
+            バイナリ Lua 文字列が 0x1B (ESC) バイナリ署名で始まるかを判定する（Lua 5.3 準拠）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.TryExtractBinaryBytes(System.String,System.Byte[]@)">
+            <summary>
+            バイナリ Lua 文字列（PEP-383 バイト列）から元のバイト配列を復元する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.Load(System.Byte[],Novilune.OpCodeScrambler)">
+            <summary>
+            .nlc バイト列から <see cref="T:Novilune.LuaPrototype"/> を復元する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.Load(System.IO.Stream,Novilune.OpCodeScrambler)">
+            <summary>
+            ストリームから .nlc バイナリを読み込んで <see cref="T:Novilune.LuaPrototype"/> を復元する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneBinary.Load(System.ReadOnlySpan{System.Byte},Novilune.OpCodeScrambler)">
+            <summary>
+            ゼロコピーの <see cref="T:System.ReadOnlySpan`1"/> から .nlc バイナリをデシリアライズする。
+            </summary>
+        </member>
+        <member name="T:Novilune.NoviluneVM">
+            <summary>
+            フラットフレーム継続エンジン（pcall / xpcall・メタメソッド越しの Yield / Resume・エラー巻き戻し担当）。
+            C# コールスタックを再帰させず _frames[] 上で完結させることで、
+            Lua 5.3 準拠の pcall / xpcall / メタメソッド内からの coroutine.yield をゼロ再帰で実現する。
+            </summary>
+            <summary>
+            Lua コルーチン（<see cref="T:Novilune.LuaThread"/>）の生成・起動・再開・終了担当（NoviluneVM.Coroutines.cs）。
+            </summary>
+            <summary>
+            Lua 5.5向けバイトコードを実行するレジスタ型VM.
+            値はレジスタ配列に、関数呼び出しの状態はフレーム配列に保持する.
+            </summary>
+            <summary>
+            メタテーブル解決・メタメソッド実行・内部同期コール担当（NoviluneVM.Metatables.cs）。
+            通常テーブル（Metatable == null）のホットパスには一切割り込まず、フォールバック時のみ動作する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryDispatchCallFlat(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean@,System.Nullable{Novilune.VmResult}@)">
+            <summary>
+            _registers[callBase] に配置された呼び出し対象（Lua関数・ネイティブ関数・pcall/xpcall・__call テーブル）を
+            フラットフレーム方式で起動する。
+            戻り値 true かつ pushedLuaFrame == true なら新規 Lua フレームが積まれている。
+            戻り値 true かつ pushedLuaFrame == false ならネイティブ呼び出しが即完了し結果が returnBase へ書き込まれている。
+            戻り値 false なら terminalResult（Fault または Suspended）が確定している。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryCompleteSentinelFrames(System.Int32,System.Int32,System.Boolean@,System.Nullable{Novilune.VmResult}@)">
+            <summary>
+            直前フレームの戻り後（またはネイティブ関数完了後）に、トップフレームの継続処理
+            （ProtectedCall / XpcallHandler / CompareBool / ConcatStep）を連鎖的に解決する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryUnwindProtectedCall(Novilune.LuaValue,System.Int32,System.Nullable{Novilune.VmResult}@)">
+            <summary>
+            Fault 発生時に最も内側の ProtectedCall / XpcallHandler フレームまでスタックを巻き戻す。
+            捕捉先が見つからなければ false を返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.CreateCoroutine(Novilune.LuaValue)">
+            <summary>
+            共有環境と命令予算を引き継ぐ新しい <see cref="T:Novilune.LuaThread"/> を生成する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.StartCoroutine(System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            初回 <c>coroutine.resume</c> 時にエントリ関数へ引数を渡して実行を開始する（共有命令予算を消費）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.ResumeCoroutine(System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            2 回目以降の <c>coroutine.resume</c> 時に中断中のコルーチンを再開する（共有命令予算はリセットしない）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.CloseCoroutine">
+            <summary>
+            コルーチン終了・エラー・<c>coroutine.close</c> 時に Open Upvalue をすべて退避してフレームを解放する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.RegisterFunction(System.String,Novilune.LuaNativeFunction)">
+            <summary>
+            C# ホスト関数をグローバル環境 (_ENV) へ登録するヘルパ。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Reset(System.Boolean)">
+            <summary>
+            VM の実行状態（スタック・フレーム・Open Upvalue・中断状態・エラー・命令バジェット）を完全に初期化する。
+            <paramref name="clearGlobals"/> に <c>true</c> を指定すると、グローバル環境（_ENV）と基本型メタテーブルも
+            新規インスタンスへ差し替えるドメインリロード相当の完全クリーンを行う（直後に標準ライブラリやホスト関数を再登録すること）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Load(Novilune.LuaPrototype,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            プロトタイプと引数を読み込み、実行開始時のレジスタ領域と呼び出しフレームを初期化する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Load(Novilune.LuaClosure,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            クロージャと引数を読み込む（ゼロアロケーションで再利用可能）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Execute(Novilune.LuaPrototype,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            プロトタイプと引数を読み込んで実行し、実行結果を返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.GetResults">
+            <summary>
+            直近の実行結果（または Suspended 時の Yield ペイロード）を配列複製せず読み取り専用で返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.GetYieldValues">
+            <summary>
+            Suspended 状態で Yield された値の一覧をゼロアロケーションで返す。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Resume(System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            Yield によって <see cref="F:Novilune.VmStatus.Suspended"/> 状態になった VM を、ホストからの返り値付きで再開する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Run">
+            <summary>
+            バイトコード命令を順に実行。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.RequestHostGarbageCollection">
+            <summary>
+            ホスト側ネイティブ関数（テスト用 collectgarbage 等）から呼び出すことで、
+            RunLoopCore のスタックフレームを一旦抜けてからフル GC を実行し直後に命令ループへ自動復帰させる。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryGetStackFrameInfo(System.Int32,Novilune.LuaPrototype@,System.Int32@,System.Int32@)">
+            <summary>
+            指定コールスタック深さ（1 = 現在の Lua 関数、2 = 呼び出し元 ...）の実行情報を返す診断用ホスト API。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.ReadUpvalue(Novilune.LuaUpvalue)">
+            <summary>
+            ホスト側から Upvalue の現在値を読み取る（Open Upvalue は VM レジスタから解決）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.WriteUpvalue(Novilune.LuaUpvalue,Novilune.LuaValue)">
+            <summary>
+            ホスト側から Upvalue へ値を書き込む（Open Upvalue は VM レジスタへ反映）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryGetStackFrameCallName(System.Int32,System.String@)">
+            <summary>
+            指定コールスタック深さ（1 = 現在の Lua 関数）の呼び出し元命令から関数名を推定する診断用ホスト API。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.FormatWhere(System.Int32)">
+            <summary>
+            指定コールスタック深さ（1 = 現在の Lua 関数）の "source:line: " 接頭辞を生成する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.FormatTraceback(System.String,System.Int32)">
+            <summary>
+            Lua 5.3 準拠のコールスタックトレース文字列を生成する（ホスト診断・debug.traceback 用）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.Fault(System.String,System.Int32)">
+            <summary>
+            VMの実行中にエラーが発生した場合に呼び出される.
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.EnsureRegisterCapacity(System.Int32)">
+            <summary>
+            現在のレジスタ配列の容量が、指定された必要容量を満たすように拡張する（高速パスインライン＋伸長はコールドパス分離）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.EnsureFrameCapacity(System.Int32)">
+            <summary>
+            現在のフレーム配列の容量が、指定された必要容量を満たすように拡張する（高速パスインライン＋伸長はコールドパス分離）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.LuaFloorDivInt(System.Int64,System.Int64)">
+            <summary>
+            integer / integer
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.LuaModuloInt(System.Int64,System.Int64)">
+            <summary>
+            integer % integer
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.LuaModuloDouble(System.Double,System.Double)">
+            <summary>
+            double % double
+            Luaのmod演算は、C#の%演算とは異なり、結果の符号が除数と同じになるように調整される.
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryLuaLessThan(Novilune.LuaValue,Novilune.LuaValue,System.Boolean@)">
+            <summary>
+            &lt; 
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryLuaLessThanOrEqual(Novilune.LuaValue,Novilune.LuaValue,System.Boolean@)">
+            <summary>
+            
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.GetMetatable(Novilune.LuaValue)">
+            <summary>
+            値に紐づく生のメタテーブルを返す（テーブル個別・各基本型共通メタテーブル対応）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.GetRawMetatable(Novilune.LuaValue)">
+            <summary>
+            ホスト側から任意の値の生メタテーブル（__metatable 保護を無視）を取得する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.SetTypeMetatable(Novilune.LuaValue,Novilune.LuaTable)">
+            <summary>
+            ホスト側から任意の値（テーブルまたは基本型）のメタテーブルを設定する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.GetMetamethod(Novilune.LuaValue,Novilune.LuaValue)">
+            <summary>
+            値のメタテーブルから指定メタメソッドを生参照する（無ければ Nil）。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.CreateRootClosure(Novilune.LuaPrototype,System.Nullable{Novilune.LuaValue})">
+            <summary>
+            ルートチャンク用プロトタイプへ _ENV（既定は Globals、または load の第 4 引数 env）を接続したクロージャを生成する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneVM.TryProtectedCall(Novilune.LuaValue,System.ReadOnlySpan{Novilune.LuaValue},Novilune.LuaCallContext@,System.Nullable{Novilune.LuaValue})">
+            <summary>
+            pcall / xpcall 用の保護呼び出し。
+            成功時は (true, 戻り値群...)、捕捉可能なエラー時は (false, エラー値) を outCtx へ書き込む。
+            ただし命令予算超過（InstructionBudget）はサンドボックス保護のため捕捉不可とする。
+            </summary>
+        </member>
+        <member name="T:Novilune.OpCode">
+            <summary>
+            32bit ABC/AD/Ax 命令形式で使う Novilune の 8bit オペコード。
+            C# (Roslyn/RyuJIT) および Unity IL2CPP (C++ コンパイラ) の双方が
+            switch 文を単一の O(1) ジャンプテーブルへ落とせるよう、番号は欠番なしの連続値で配置する。
+            バイナリ保護時は OpCodeScrambler が 0..255 の全空間で全単射シャッフルを行う。
+            </summary>
+        </member>
+        <member name="F:Novilune.OpCode.NoOperation">
+            <summary>[ABC] 何もしない。A/B/Cは未使用。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Move">
+            <summary>[ABC] A: 書き込み先レジスタ。B: コピー元レジスタ。C: 未使用。R[A] = R[B]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadNil">
+            <summary>[ABC] A: 開始レジスタ。B: Aからの範囲オフセット。C: 未使用。R[A..A+B]をnilにする（両端を含む）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadBoolean">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 真偽値の即値（0ならfalse、0以外ならtrue）。C: 未使用。R[A] = (B != 0)。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadInteger">
+            <summary>[AD符号付き] A: 書き込み先レジスタ。SignedD: 符号付き16bit整数の即値。R[A] = SignedD。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadConstant">
+            <summary>[AD符号なし] A: 書き込み先レジスタ。D: 符号なし定数テーブル番号。R[A] = K[D]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadVariableArguments">
+            <summary>[ABC] A: 書き込み先先頭レジスタ。B: 展開個数（0なら全件展開してtop更新、それ以外はB-1個）。可変長引数(...)を展開する。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadVarargTable">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 未使用。可変長引数を [1..n] と n フィールド入りの LuaTable として R[A] に生成する（...args用）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.ExtraArg">
+            <summary>[Ax] 直前命令の 24-bit 拡張オペランド（Ax: 0..16777215）。単独実行時は何もしない。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LoadConstantExtra">
+            <summary>[A + ExtraArg] A: 書き込み先レジスタ。直後の ExtraArg.Ax を定数番号として R[A] = K[Ax] をロードする。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GetUpvalue">
+            <summary>[ABC] A: 書き込み先レジスタ。B: Upvalue番号。C: 未使用。R[A] = UpValue[B]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SetUpvalue">
+            <summary>[ABC] A: 値レジスタ。B: Upvalue番号。C: 未使用。UpValue[B] = R[A]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GetTableUpvalue">
+            <summary>[ABC] A: 書き込み先レジスタ。B: テーブル保持Upvalue番号。C: フィールド名定数番号。R[A] = UpValue[B][K[C]]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SetTableUpvalue">
+            <summary>[ABC] A: テーブル保持Upvalue番号。B: フィールド名定数番号。C: 値レジスタ。UpValue[A][K[B]] = R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.NewTable">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 配列パート初期容量。C: ハッシュパート初期容量。R[A] = new LuaTable(B, C)。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GetTable">
+            <summary>[ABC] A: 書き込み先レジスタ。B: テーブルレジスタ。C: キーレジスタ。R[A] = R[B][R[C]]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SetTable">
+            <summary>[ABC] A: テーブルレジスタ。B: キーレジスタ。C: 値レジスタ。R[A][R[B]] = R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GetSelf">
+            <summary>[ABC] A: メソッド格納先レジスタ。B: レシーバテーブルレジスタ。C: メソッド名定数番号。R[A+1] = R[B]; R[A] = R[B][K[C]]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SetList">
+            <summary>[ABC] A: テーブルレジスタ。B: 要素数（0ならレジスタ上端まで）。C: バッチ番号（0始まり）。R[A][C*50 + i] = R[A + i]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Add">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] + R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Subtract">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] - R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Multiply">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] * R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Divide">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] / R[C]（浮動小数点除算）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.FloorDivide">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] // R[C]（床除算）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Modulo">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] % R[C]（床剰余）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Power">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] ^ R[C]（べき乗）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Negate">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 入力レジスタ。C: 未使用。R[A] = -R[B]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Not">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 入力レジスタ。C: 未使用。R[A]にR[B]の真偽判定を反転した値を格納。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Length">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 入力レジスタ（文字列またはテーブル）。C: 未使用。R[A] = #R[B]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Concatenate">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 開始レジスタ。C: 終了レジスタ（両端を含む）。R[A] = concat(R[B..C])。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Equal">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 比較するレジスタ。R[A] = (R[B] == R[C])。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.NotEqual">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 比較するレジスタ。R[A] = (R[B] != R[C])。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LessThan">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 比較するレジスタ。R[A] = (R[B] &lt; R[C])。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LessThanOrEqual">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 比較するレジスタ。R[A] = (R[B] &lt;= R[C])。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Jump">
+            <summary>[AD符号付き] SignedD: 次の命令位置を基準とするPC相対オフセット。PC += SignedD。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.JumpIfFalse">
+            <summary>[AD符号付き] A: 条件レジスタ。SignedD: 次の命令位置を基準とするPC相対オフセット。R[A]が偽（nilまたはfalse）なら分岐。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.JumpIfTrue">
+            <summary>[AD符号付き] A: 条件レジスタ。SignedD: 次の命令位置を基準とするPC相対オフセット。R[A]が真（nilまたはfalse以外）なら分岐。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Call">
+            <summary>[ABC] A: 関数レジスタ。B: 引数の数（0ならレジスタ上端まで、それ以外はB-1個）。C: 戻り値の数（0なら可変、それ以外はC-1個）。R[A]をR[A+1]以降の引数で呼び出す。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.TailCall">
+            <summary>[ABC] A: 関数レジスタ。B: 引数の数（0ならレジスタ上端まで、それ以外はB-1個）。C: 未使用。R[A]を末尾呼び出しする。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Return">
+            <summary>[ABC] A: 戻り値の先頭レジスタ。B: 戻り値の数（0ならレジスタ上端まで、それ以外はB-1個）。C: 未使用。指定範囲の値を返す。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.Closure">
+            <summary>[AD符号なし] A: 書き込み先レジスタ。D: 子プロトタイプ番号。R[A] = new LuaClosure(ChildPrototypes[D], upvalues)。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.CloseUpvalues">
+            <summary>[ABC] A: 閉じる先頭レジスタ番号。B/C: 未使用。スタック位置 &gt;= base + A の Open Upvalue をすべて Close する。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.NumericForPrepare">
+            <summary>[AD符号付き] A: ループ状態の先頭レジスタ（R[A]:初期値、R[A+1]:上限、R[A+2]:増分、R[A+3]:現在値）。SignedD: 次の命令位置を基準とする終了オフセット。ループを初期化し、反復不要なら分岐。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.NumericForLoop">
+            <summary>[AD符号付き] A: ループ状態の先頭レジスタ。SignedD: 次の命令位置を基準とするループオフセット。現在値を進め、継続する場合は分岐。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GenericForCall">
+            <summary>[ABC] A: 汎用for先頭レジスタ（R[A]=iter, R[A+1]=state, R[A+2]=ctrl）。C: ループ変数個数。R[A+3..A+2+C] = R[A](R[A+1], R[A+2])。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GenericForLoop">
+            <summary>[AD符号付き] A: 汎用for先頭レジスタ。SignedD: ループ本体先頭へのオフセット。R[A+3] != nil なら R[A+2] = R[A+3] として分岐。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.BitwiseAnd">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] &amp; R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.BitwiseOr">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] | R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.BitwiseXor">
+            <summary>[ABC] A: 書き込み先レジスタ。B/C: 入力レジスタ。R[A] = R[B] ~ R[C]（排他的論理和）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.BitwiseNot">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 入力レジスタ。C: 未使用。R[A] = ~R[B]（ビット反転）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.ShiftLeft">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 対象レジスタ。C: シフト量レジスタ。R[A] = R[B] &lt;&lt; R[C]（論理左シフト）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.ShiftRight">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 対象レジスタ。C: シフト量レジスタ。R[A] = R[B] &gt;&gt; R[C]（論理右シフト）。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.GetField">
+            <summary>[ABC] A: 書き込み先レジスタ。B: テーブルレジスタ。C: フィールド名定数番号。R[A] = R[B][K[C]]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SetField">
+            <summary>[ABC] A: テーブルレジスタ。B: フィールド名定数番号。C: 値レジスタ。R[A][K[B]] = R[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.AddImmediateInt">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 左辺レジスタ。C: 符号付き8bit即値(-128..127)。R[A] = R[B] + (sbyte)C。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.AddImmediateNumber">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 左辺レジスタ。C: 浮動小数点定数番号(0..255)。R[A] = R[B] + K[C]。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SubtractImmediateInt">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 左辺レジスタ。C: 符号付き8bit即値(-128..127)。R[A] = R[B] - (sbyte)C。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.MultiplyImmediateInt">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 左辺レジスタ。C: 符号付き8bit即値(-128..127)。R[A] = R[B] * (sbyte)C。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LessThanImmediateInt">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 左辺レジスタ。C: 符号付き8bit即値(-128..127)。R[A] = (R[B] &lt; (sbyte)C)。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.LessThanOrEqualImmediateInt">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 左辺レジスタ。C: 符号付き8bit即値(-128..127)。R[A] = (R[B] &lt;= (sbyte)C)。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.EqualImmediateInt">
+            <summary>[ABC] A: 書き込み先レジスタ。B: 対象レジスタ。C: 符号付き8bit即値(-128..127)。R[A] = (R[B] == (sbyte)C)。</summary>
+        </member>
+        <member name="F:Novilune.OpCode.SystemCall">
+            <summary>[ABC] A: 引数先頭兼戻り値格納レジスタ。B: 引数個数。C: Syscall番号（0..255）。ISyscallHandler 経由でエンジン機能を実行（Yield可）。</summary>
+        </member>
+        <member name="T:Novilune.CoroutineLibrary">
+            <summary>
+            Lua 5.3/5.4/5.5 準拠の標準 <c>coroutine</c> ライブラリ。
+            create / resume / yield / wrap / status / running / isyieldable / close を提供する。
+            </summary>
+        </member>
+        <member name="T:Novilune.MathLibrary">
+            <summary>
+            Lua 5.3/5.5 準拠の標準 <c>math</c> ライブラリ。
+            乱数状態（xoshiro256**）は VM ごとに独立しているため、マルチ VM 実行や決定論的リプレイに対応できる。
+            </summary>
+        </member>
+        <member name="T:Novilune.NoviluneLibs">
+            <summary>
+            サンドボックス用の選択的標準ライブラリフラグ.
+            危険な io / os / debug はデフォルトで存在しない.
+            </summary>
+        </member>
+        <member name="T:Novilune.NoviluneStdLib">
+            <summary>
+            Novilune の標準ライブラリ登録エントリ（Base ライブラリ本体を含む）。
+            すべてリフレクション不要の静的 <see cref="T:Novilune.LuaNativeFunction"/> で登録する。
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.Print(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            print(...) — 引数をタブ区切りで整形し、OutputHandler / SyscallId.Log / Console の優先順で出力する（_G.tostring / __tostring 対応）
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.Next(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            Lua の組み込み関数
+            next(table: table&lt;K, V&gt;, index?: &lt;K&gt;) -> nextKey: &lt;K&gt;, nextValue: &lt;V&gt; | nil
+            </summary>
+            <param name="ctx">LuaCallContext</param>
+            <param name="args">table&lt;K, V&gt;, index?: &lt;K&gt;</param>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.Pairs(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            pairs(table: table&lt;K, V&gt;) -> next: function, table: table&lt;K, V&gt;, nil（__pairs メタメソッド対応）
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.IPairs(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            ipairs(table: table&lt;K, V&gt;) -> ipairs_aux: function, table: table&lt;K, V&gt;, 0
+            </summary>
+            <param name="ctx"></param>
+            <param name="args"></param>
+            <returns></returns>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.TypeOf(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            type(value: any) -> typeName: string
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.ToLuaString(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            tostring(value: any) -> string（__tostring / __name メタメソッド対応）
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.ToLuaNumber(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            tonumber(value: any, base?: number) -> number | nil
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.AssertFn(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            assert(condition: any, message?: string) -> value1, value2, ...
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.ErrorFn(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            error(message: any [, level]) -> never returns（任意 LuaValue エラーオブジェクト・level 行番号付与対応）
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.PCall(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            pcall(f, ...) -> ok: boolean, results... | errorMessage
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.XPCall(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            xpcall(f, msgh, ...) -> ok: boolean, results... | handledError
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.LoadFn(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            load(chunk [, chunkname [, mode [, env]]]) -> function | (nil, errorMessage)
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.SelectFn(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            select(index: number | '#', ...) -> value1, value2, ...
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.RawGet(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            rawget(table: table&lt;K, V&gt;, key: &lt;K&gt;) -> value: &lt;V&gt; | nil
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.RawSet(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            rawset(table: table&lt;K, V&gt;, key: &lt;K&gt;, value: &lt;V&gt;) -> table: table&lt;K, V&gt;
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.RawLen(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            rawlen(value: table | string) -> length: number
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.RawEqual(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            rawequal(value1: any, value2: any) -> boolean
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.GetMetatable(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            getmetatable(value: any) -> metatable: any | nil（__metatable 保護および文字列メタテーブル対応）
+            </summary>
+        </member>
+        <member name="M:Novilune.NoviluneStdLib.SetMetatable(Novilune.LuaCallContext@,System.ReadOnlySpan{Novilune.LuaValue})">
+            <summary>
+            setmetatable(table: table&lt;K, V&gt;, metatable: table | nil) -> table: table&lt;K, V&gt;（__metatable 保護対応）
+            </summary>
+        </member>
+        <member name="T:Novilune.PackageLibrary">
+            <summary>
+            サンドボックス安全な <c>require</c> と <c>package</c>（<c>package.loaded</c> / <c>package.preload</c> / <c>package.searchpath</c>）。
+            OS ファイル I/O を持たず、<see cref="T:Novilune.ILuaModuleLoader"/> 経由で安全にモジュールを解決する。
+            </summary>
+        </member>
+        <member name="T:Novilune.StringLibrary">
+            <summary>
+            Lua 5.3/5.5 準拠の標準 <c>string</c> ライブラリ。
+            - StringLibrary.cs         : 登録・基本文字列操作（len, byte, char, sub, rep, reverse, lower, upper）
+            - StringLibrary.Format.cs  : string.format
+            - StringLibrary.Pattern.cs : Lua パターンマッチ（find, match, gmatch, gsub）
+            </summary>
+        </member>
+        <member name="T:Novilune.TableLibrary">
+            <summary>
+            Lua 5.3 ベース ＋ Lua 5.5 <c>table.create</c> を備えた標準 <c>table</c> ライブラリ.
+            table.*（__len / __index / __newindex / __lt メタメソッドおよび 64bit 整数境界に完全準拠）
+            </summary>
+        </member>
+        <member name="T:Novilune.Utf8Library">
+            <summary>
+            Lua 5.3/5.5 準拠の標準 <c>utf8</c> ライブラリ。
+            char / charpattern / codes / codepoint / len / offset を提供する。
+            </summary>
+        </member>
+        <member name="T:Unity.IL2CPP.CompilerServices.Option">
+            <summary>
+            Unity IL2CPP コンパイラが完全修飾型名で認識するコード生成オプション。
+            外部 DLL 依存を持たず、ユーザープロジェクト側の定義とも衝突しないよう internal として定義する。
+            </summary>
+        </member>
+    </members>
+</doc>

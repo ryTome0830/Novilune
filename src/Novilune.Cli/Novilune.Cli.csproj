@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Novilune.Cli</RootNamespace>
+    <AssemblyName>nlc</AssemblyName>
+    <PublishAot Condition="'$(AotCli)' == 'true'">true</PublishAot>
+    <OptimizationPreference Condition="'$(AotCli)' == 'true'">Speed</OptimizationPreference>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novilune\Novilune.csproj" />
+    <ProjectReference Include="..\Novilune.Compiler\Novilune.Compiler.csproj" />
+  </ItemGroup>
+</Project>
